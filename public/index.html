@@ -602,12 +602,12 @@ async function bitrixCall(method, params = {}) {
     body: JSON.stringify(params),
   });
 
-  if (resp.status === 401) {
+  const data = await resp.json().catch(() => ({}));
+
+  if (resp.status === 401 && hasServerProxy && data.error === 'AUTH_REQUIRED') {
     openModal('authModal');
     throw new Error('Требуется пароль для доступа к дашборду');
   }
-
-  const data = await resp.json().catch(() => ({}));
   if (!resp.ok || data.error) {
     throw new Error(data.error_description || data.error || `HTTP ${resp.status}`);
   }
@@ -1448,6 +1448,7 @@ async function bootstrap() {
     }
   }
 
+  closeModal('authModal');
   await loadAllTimeDataFromBitrix24();
 }
 
