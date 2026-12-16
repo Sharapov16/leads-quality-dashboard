@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Аналитика лидов Bitrix24 — Качественные и Некачественные (за всё время)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    body {
+      background: #f1f5f9;
+      color: #0f172a;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+    .pulse-dot {
+      animation: pulseDot 1.8s infinite;
+    }
+    .drawer-backdrop {
+      background: rgba(15, 23, 42, 0.52);
+      backdrop-filter: blur(2px);
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- Password Gate Modal (activates automatically if DASHBOARD_PASSWORD is set on server) -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 flex items-center justify-center drawer-backdrop p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg">B24</div>
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Доступ к аналитике лидов</h2>
+          <p class="text-xs text-slate-500">Введите пароль доступа, настроенный на сервере</p>
+        </div>
+      </div>
+      <form id="authForm" class="space-y-3">
+        <input id="authPasswordInput" type="password" placeholder="Пароль доступа"
+               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" required />
+        <p id="authError" class="hidden text-xs text-rose-600 font-medium"></p>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition">
+          Войти
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-blue-600 flex items-center justify-center font-bold text-sm shadow">
+          КЛ
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight">Качественные и некачественные лиды · За всё время</h1>
+            <span id="modeBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/40">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              Подготовка...
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5" id="syncSubtitle">
+            Фильтр: «Некачественный лид» без звонков → засчитывается как «Качественный» по всем месяцам
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Month Selector -->
+        <div class="flex items-center bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5">
+          <span class="text-xs text-slate-400 mr-2">Месяц:</span>
+          <select id="monthFilterSelect" class="bg-slate-800 text-white text-xs sm:text-sm font-medium focus:outline-none">
+            <option value="ALL">Все месяцы (за всё время)</option>
+          </select>
+        </div>
+
+        <!-- Operator Selector -->
+        <div class="flex items-center bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5">
+          <span class="text-xs text-slate-400 mr-2">Оператор:</span>
+          <select id="operatorFilterSelect" class="bg-slate-800 text-white text-xs sm:text-sm font-medium focus:outline-none max-w-[175px]">
+            <option value="ALL">Все операторы</option>
+          </select>
+        </div>
+
+        <!-- Mandatory Filter Toggle -->
+        <button id="btnToggleNoCallRule"
+                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 border border-indigo-400/40 text-xs font-semibold transition">
+          <span id="noCallRuleDot" class="w-2 h-2 rounded-full bg-emerald-300"></span>
+          <span id="noCallRuleLabel">Без звонков = Качественный: ВКЛ</span>
+        </button>
+
+        <!-- Refresh Button -->
+        <button id="btnRefresh"
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold transition shadow">
+          <svg id="refreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+          <span>Обновить</span>
+        </button>
+
+        <!-- Export CSV -->
+        <button id="btnExportCsv" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium transition">
+          Excel (CSV)
+        </button>
+
+        <!-- Settings -->
+        <button id="btnSettings" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium transition">
+          Настройки API
+        </button>
+      </div>
+    </div>
+
+    <!-- Loading Progress Bar -->
+    <div id="loadingBarWrap" class="hidden bg-slate-800 border-t border-slate-700">
+      <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5 text-xs text-emerald-300">
+          <svg class="w-4 h-4 animate-spin text-emerald-400" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+          <span id="loadingStatusText">Загрузка лидов за всё время из Bitrix24...</span>
+        </div>
+        <div class="w-56 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+          <div id="loadingProgressBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 15%"></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- Error / Status Alert Banner -->
+    <div id="alertBanner" class="hidden bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl px-4 py-3 flex items-start justify-between gap-3">
+      <div class="text-xs sm:text-sm">
+        <strong class="font-semibold">Ошибка подключения к Bitrix24:</strong>
+        <span id="alertBannerText"></span>
+      </div>
+      <button onclick="document.getElementById('alertBanner').classList.add('hidden')" class="text-rose-500 hover:text-rose-700 font-bold text-sm">✕</button>
+    </div>
+
+    <!-- Active Filter Info Strip -->
+    <div class="bg-indigo-50/90 border border-indigo-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div class="flex flex-wrap items-center gap-2 text-indigo-950">
+        <span class="px-2 py-0.5 rounded-md bg-indigo-600 text-white font-bold uppercase text-[10px]">Обязательное правило</span>
+        <span>
+          Карточки из колонки <strong>«Некачественный лид»</strong>, в которых <strong>нет звонков (0)</strong>, автоматически засчитываются как <strong>«Качественный лид»</strong> во всех месяцах.
+        </span>
+      </div>
+      <div class="text-indigo-800 font-medium" id="callSourceInfo">
+        Проверка звонков: CRM-дела (звонки / OnlinePBX) + статистика телефонии
+      </div>
+    </div>
+
+    <!-- TOP 4 KPI CARDS -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+
+      <!-- 1. Total Analyzed Leads -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Всего лидов (2 колонки)</span>
+          <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold" id="kpiPeriodBadge">За всё время</span>
+        </div>
+        <div class="my-3">
+          <div class="text-3xl sm:text-4xl font-extrabold text-slate-900" id="kpiTotalLeads">0</div>
+          <div class="text-xs text-slate-500 mt-1" id="kpiMonthsSpan">Месяцев в базе: 0</div>
+        </div>
+        <div class="text-[11px] text-slate-500 pt-2 border-t border-slate-100 flex justify-between">
+          <span>Исходно в Битрикс:</span>
+          <span><strong class="text-emerald-700" id="kpiRawQual">0</strong> кач. / <strong class="text-rose-600" id="kpiRawJunk">0</strong> некач.</span>
+        </div>
+      </div>
+
+      <!-- 2. Final Quality Leads -->
+      <div class="bg-white rounded-2xl p-5 border-2 border-emerald-200 shadow-sm flex flex-col justify-between">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              Качественные лиды (итог)
+            </span>
+            <p class="text-[11px] text-slate-500 mt-0.5">С учётом некачественных без звонков</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 text-sm font-extrabold" id="kpiFinalQualPct">
+            0.0%
+          </span>
+        </div>
+
+        <div class="my-3 flex items-baseline justify-between">
+          <div class="text-3xl sm:text-4xl font-extrabold text-emerald-600" id="kpiFinalQualCount">0</div>
+          <div class="text-right text-xs text-emerald-700 font-semibold" id="kpiReclassifiedInline">
+            +0 без звонков
+          </div>
+        </div>
+
+        <div>
+          <div class="w-full h-2 bg-emerald-100 rounded-full overflow-hidden">
+            <div id="kpiFinalQualBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-1.5 flex justify-between">
+            <span>Исходно в колонке:</span>
+            <strong class="text-slate-700" id="kpiRawQualSub">0 (0.0%)</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Final Junk (Dissatisfied / Unqualified) Leads -->
+      <div class="bg-white rounded-2xl p-5 border-2 border-rose-200 shadow-sm flex flex-col justify-between">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-700">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+              Некачественные лиды (итог)
+            </span>
+            <p class="text-[11px] text-slate-500 mt-0.5">Подтверждённые звонками</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-xl bg-rose-100 text-rose-800 text-sm font-extrabold" id="kpiFinalJunkPct">
+            0.0%
+          </span>
+        </div>
+
+        <div class="my-3 flex items-baseline justify-between">
+          <div class="text-3xl sm:text-4xl font-extrabold text-rose-600" id="kpiFinalJunkCount">0</div>
+          <div class="text-right text-xs text-rose-700 font-semibold" id="kpiJunkWithCallsSub">
+            со звонками
+          </div>
+        </div>
+
+        <div>
+          <div class="w-full h-2 bg-rose-100 rounded-full overflow-hidden">
+            <div id="kpiFinalJunkBar" class="h-full bg-rose-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-1.5 flex justify-between">
+            <span>Исходно в колонке:</span>
+            <strong class="text-slate-700" id="kpiRawJunkSub">0 (0.0%)</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Reclassified Junk Without Calls -> Quality -->
+      <div class="bg-slate-900 text-white rounded-2xl p-5 shadow-md flex flex-col justify-between border border-slate-800">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">Переведено в качественные</span>
+            <p class="text-[11px] text-slate-400 mt-0.5">Некачественные без единого звонка</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 text-xs font-extrabold" id="kpiReclassShareOfJunk">
+            0.0%
+          </span>
+        </div>
+
+        <div class="my-3 flex items-baseline justify-between">
+          <div class="text-3xl sm:text-4xl font-extrabold text-indigo-400" id="kpiReclassCount">0</div>
+          <button onclick="setRegistryFilter('reclassified')" class="text-xs font-semibold text-indigo-300 hover:text-white underline">
+            Показать карточки ↓
+          </button>
+        </div>
+
+        <div class="text-[11px] text-slate-400 pt-2 border-t border-slate-800 flex justify-between">
+          <span>Доля от некачественных в B24:</span>
+          <strong class="text-slate-200" id="kpiReclassRatioText">0 из 0</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- MONTHLY BREAKDOWN TABLE (ALL MONTHS IN BITRIX24) -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Разбивка по месяцам за всё время работы в Bitrix24</h2>
+          <p class="text-xs text-slate-500">Нажмите на строку любого месяца, чтобы отфильтровать операторов и карточки за этот месяц</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnResetMonthSelection" onclick="selectMonth('ALL')" class="hidden px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">
+            Показать все месяцы
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-slate-50 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+            <tr>
+              <th class="px-4 py-3 font-bold">Месяц</th>
+              <th class="px-3 py-3 font-bold text-center">Всего (2 кол.)</th>
+              <th class="px-3 py-3 font-semibold text-center text-slate-600">Качеств. (B24)</th>
+              <th class="px-3 py-3 font-semibold text-center text-slate-600">Некачеств. (B24)</th>
+              <th class="px-3 py-3 font-bold text-center text-indigo-700 bg-indigo-50/60">Без звонков → в Кач.</th>
+              <th class="px-3 py-3 font-bold text-center text-emerald-700 bg-emerald-50/50">Итого Качественных</th>
+              <th class="px-3 py-3 font-bold text-center text-emerald-700 bg-emerald-50/50">% Кач.</th>
+              <th class="px-3 py-3 font-bold text-center text-rose-700 bg-rose-50/50">Итого Некачественных</th>
+              <th class="px-3 py-3 font-bold text-center text-rose-700 bg-rose-50/50">% Некач.</th>
+            </tr>
+          </thead>
+          <tbody id="monthlyTableBody" class="divide-y divide-slate-100">
+            <!-- Populated dynamically -->
+          </tbody>
+          <tfoot id="monthlyTableFoot" class="bg-slate-100 font-bold border-t-2 border-slate-300 text-slate-900">
+            <!-- Grand total row -->
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- CHARTS ROW -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="lg:col-span-8 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-slate-900">Динамика по месяцам: Качественные (с учётом фильтра) vs Некачественные</h3>
+        </div>
+        <div class="h-64"><canvas id="chartMonthlyTrend"></canvas></div>
+      </div>
+
+      <div class="lg:col-span-4 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <h3 class="text-sm font-bold text-slate-900 mb-3">Структура лидов (с учётом правила звонков)</h3>
+        <div class="h-64"><canvas id="chartStructureDonut"></canvas></div>
+      </div>
+    </section>
+
+    <!-- OPERATORS BREAKDOWN TABLE -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Разрез по ответственным (операторам)</h2>
+          <p class="text-xs text-slate-500">Статистика по выбранному периоду (<span id="opsPeriodLabel">за всё время</span>)</p>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-slate-50 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+            <tr>
+              <th class="px-4 py-3 font-semibold">Ответственный</th>
+              <th class="px-3 py-3 font-semibold text-center">Всего</th>
+              <th class="px-3 py-3 font-semibold text-center">Качеств. (B24)</th>
+              <th class="px-3 py-3 font-semibold text-center">Некачеств. (B24)</th>
+              <th class="px-3 py-3 font-semibold text-center text-indigo-700">Без звонков → в Кач.</th>
+              <th class="px-3 py-3 font-semibold text-center text-emerald-700">Итого Качественных</th>
+              <th class="px-3 py-3 font-semibold text-center text-rose-700">Итого Некачественных</th>
+            </tr>
+          </thead>
+          <tbody id="operatorsTableBody" class="divide-y divide-slate-100">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- LEADS REGISTRY TABLE (FOR AUDIT & VERIFICATION) -->
+    <section id="registrySection" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Реестр карточек с проверкой наличия звонков</h2>
+          <p class="text-xs text-slate-500">Показаны первые 200 карточек по фильтру (все карточки учитываются в расчётах и выгрузке Excel)</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-1" id="registryFilterButtons">
+            <button data-filter="all" class="reg-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white">Все</button>
+            <button data-filter="reclassified" class="reg-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100">Некачеств. без звонков → в Кач.</button>
+            <button data-filter="final_qual" class="reg-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100">Итого Качественные</button>
+            <button data-filter="final_junk" class="reg-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100">Итого Некачественные</button>
+          </div>
+
+          <input id="searchLeadInput" type="text" placeholder="Поиск по #ID, телефону или теме..."
+                 class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-slate-50 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+            <tr>
+              <th class="px-4 py-3 font-semibold">ID / Название лида</th>
+              <th class="px-3 py-3 font-semibold">Месяц / Дата</th>
+              <th class="px-3 py-3 font-semibold">Колонка в Bitrix24</th>
+              <th class="px-3 py-3 font-semibold text-center">Звонки в карточке</th>
+              <th class="px-3 py-3 font-semibold">Итог по правилу</th>
+              <th class="px-3 py-3 font-semibold">Ответственный</th>
+              <th class="px-4 py-3 font-semibold text-right">Bitrix24</th>
+            </tr>
+          </thead>
+          <tbody id="registryTableBody" class="divide-y divide-slate-100">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- API & STATUS MAPPING SETTINGS MODAL -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center drawer-backdrop p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Настройки подключения к Bitrix24</h3>
+          <p class="text-xs text-slate-500">Коды стадий «Качественный лид» / «Некачественный лид» и проверка звонков</p>
+        </div>
+        <button onclick="closeModal('settingsModal')" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 font-bold">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Адрес API Bitrix24 (серверный прокси или вебхук)</label>
+          <input id="cfgApiBase" type="text"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-[11px] text-slate-500 mt-1">
+            На Vercel или локальном сервере используется <code>/api/bitrix/</code>. Для прямого теста — ваш вебхук <code>https://bitrix.mcbro.uz/rest/14/.../</code>.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Коды стадии «Качественный лид»</label>
+            <input id="cfgQualityStatuses" type="text" value="CONVERTED"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs" />
+            <p class="text-[10px] text-slate-400 mt-1">По умолчанию <code>CONVERTED</code> + автопоиск по названию «Качественный»</p>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Коды стадии «Некачественный лид»</label>
+            <input id="cfgJunkStatuses" type="text" value="JUNK"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs" />
+            <p class="text-[10px] text-slate-400 mt-1">По умолчанию <code>JUNK</code> + автопоиск по названию «Некачественный»</p>
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-1">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="cfgOnlyConnectedCalls" type="checkbox" class="rounded border-slate-300" />
+            <span class="text-slate-700">Считать наличием звонка только состоявшийся разговор (длительность &gt; 0 сек, если доступна статистика телефонии)</span>
+          </label>
+        </div>
+
+        <div id="detectedStatusesBox" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="font-semibold text-slate-700 mb-1">Стадии лидов в вашем портале Bitrix24:</div>
+          <div id="detectedStatusesList" class="flex flex-wrap gap-1.5 mt-1"></div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-200 flex items-center justify-end gap-2">
+          <button onclick="closeModal('settingsModal')" type="button" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Отмена</button>
+          <button id="btnSaveAndReload" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+            Сохранить и обновить
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ============================================================
+// CONFIGURATION & STATE
+// ============================================================
+const CFG_KEY = 'b24_leads_quality_alltime_cfg_v1';
+const PWD_KEY = 'b24_ops_pwd_v2';
+const DEFAULT_WEBHOOK = 'https://bitrix.mcbro.uz/rest/14/9qlwadkbe0orln86/';
+
+const MONTH_NAMES_RU = [
+  'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+  'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'
+];
+
+const defaultConfig = {
+  apiBase: DEFAULT_WEBHOOK,
+  portalOrigin: 'https://bitrix.mcbro.uz',
+  qualityStatuses: ['CONVERTED'],
+  junkStatuses: ['JUNK'],
+  onlyConnectedCalls: false,
+  applyNoCallRule: true,
+};
+
+let config = loadConfig();
+let hasServerProxy = false;
+let isLoading = false;
+let selectedMonth = 'ALL';
+let selectedOperator = 'ALL';
+let registryFilter = 'all';
+
+let state = {
+  usersMap: {},
+  statusMap: {},
+  qualityCodes: ['CONVERTED'],
+  junkCodes: ['JUNK'],
+  leads: [], // normalized: { id, title, monthKey, createdTime, rawType: 'quality'|'junk', statusId, statusName, callCount, connectedCallCount, assignedId, assignedName }
+  telephonyChecked: false,
+  activityChecked: false,
+};
+
+let charts = {
+  trend: null,
+  donut: null,
+};
+
+// ============================================================
+// HELPERS
+// ============================================================
+function loadConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+    return { ...defaultConfig, ...saved };
+  } catch {
+    return { ...defaultConfig };
+  }
+}
+
+function saveConfig() {
+  localStorage.setItem(CFG_KEY, JSON.stringify(config));
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatMonthLabel(monthKey) {
+  if (!monthKey || monthKey === 'UNKNOWN') return 'Без даты';
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m || m < 1 || m > 12) return monthKey;
+  return `${MONTH_NAMES_RU[m - 1]} ${y}`;
+}
+
+function extractMonthKey(isoStr) {
+  if (!isoStr) return 'UNKNOWN';
+  // Prefer YYYY-MM prefix directly from Bitrix24 ISO string to avoid timezone shifts
+  const m = String(isoStr).match(/^(\d{4}-\d{2})/);
+  if (m) return m[1];
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return 'UNKNOWN';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function openModal(id) {
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+function setLoading(active, text = '', pct = 0) {
+  isLoading = active;
+  const wrap = document.getElementById('loadingBarWrap');
+  const icon = document.getElementById('refreshIcon');
+  if (active) {
+    wrap.classList.remove('hidden');
+    icon.classList.add('animate-spin');
+    if (text) document.getElementById('loadingStatusText').textContent = text;
+    if (pct > 0) document.getElementById('loadingProgressBar').style.width = `${Math.min(100, pct)}%`;
+  } else {
+    wrap.classList.add('hidden');
+    icon.classList.remove('animate-spin');
+  }
+}
+
+function showAlert(msg) {
+  const el = document.getElementById('alertBanner');
+  document.getElementById('alertBannerText').textContent = msg;
+  el.classList.remove('hidden');
+}
+
+function hideAlert() {
+  document.getElementById('alertBanner').classList.add('hidden');
+}
+
+function setModeBadge(live) {
+  const el = document.getElementById('modeBadge');
+  if (live) {
+    el.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+    el.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>Bitrix24 LIVE (Все месяцы)';
+  } else {
+    el.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/40';
+    el.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span>Ошибка загрузки';
+  }
+}
+
+// ============================================================
+// BITRIX24 API CLIENT (WITH BATCH & RATE-LIMIT PROTECTION)
+// ============================================================
+async function bitrixCall(method, params = {}) {
+  let base = (config.apiBase || '').trim();
+  if (!base) base = hasServerProxy ? '/api/bitrix/' : DEFAULT_WEBHOOK;
+  const cleanBase = base.endsWith('/') ? base : base + '/';
+  const url = `${cleanBase}${method}.json`;
+
+  const headers = { 'Content-Type': 'application/json' };
+  const pwd = sessionStorage.getItem(PWD_KEY) || '';
+  if (pwd) headers['X-Dashboard-Password'] = pwd;
+
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(params),
+  });
+
+  if (resp.status === 401) {
+    openModal('authModal');
+    throw new Error('Требуется пароль для доступа к дашборду');
+  }
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || data.error) {
+    throw new Error(data.error_description || data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
+async function bitrixFetchAll(method, params = {}, label = '', startPct = 10, endPct = 60) {
+  let all = [];
+  let start = 0;
+  let page = 0;
+
+  while (page < 400) {
+    const res = await bitrixCall(method, { ...params, start });
+    const items = Array.isArray(res.result) ? res.result : [];
+    all = all.concat(items);
+    page++;
+
+    const total = res.total || all.length;
+    const ratio = total > 0 ? Math.min(1, all.length / total) : 0.5;
+    const pct = startPct + ratio * (endPct - startPct);
+    setLoading(true, `${label}: загружено ${all.length} из ${total}...`, pct);
+
+    if (res.next !== undefined && res.next !== null) {
+      start = res.next;
+      await sleep(480); // safe Bitrix24 pacing (~2 req/sec)
+    } else {
+      break;
+    }
+  }
+  return all;
+}
+
+// Helper to build Bitrix24 batch query string from params object
+function toBitrixQueryString(obj, prefix = '') {
+  const parts = [];
+  for (const [k, v] of Object.entries(obj)) {
+    const key = prefix ? `${prefix}[${k}]` : k;
+    if (Array.isArray(v)) {
+      v.forEach((item, idx) => {
+        parts.push(`${encodeURIComponent(key + '[' + idx + ']')}=${encodeURIComponent(item)}`);
+      });
+    } else if (v !== null && typeof v === 'object') {
+      parts.push(toBitrixQueryString(v, key));
+    } else if (v !== undefined && v !== null) {
+      parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(v)}`);
+    }
+  }
+  return parts.filter(Boolean).join('&');
+}
+
+// Check calls for all Junk leads using crm.activity.list (in fast batches) + optional voximplant.statistic.get
+async function fetchCallsMapForJunkLeads(junkLeadIds) {
+  const callsMap = {}; // leadId -> { totalCalls, connectedCalls }
+  if (!junkLeadIds.length) return { callsMap, activityChecked: true, telephonyChecked: false };
+
+  let activityChecked = false;
+  let telephonyChecked = false;
+
+  // 1. Check CRM Call Activities (OWNER_TYPE_ID = 1 [Lead], TYPE_ID = 2 [Call, incl. OnlinePBX / Voximplant])
+  // Split junkLeadIds into chunks of 50 IDs and group 25 chunks per Bitrix24 `batch` call!
+  const idChunks = [];
+  for (let i = 0; i < junkLeadIds.length; i += 50) {
+    idChunks.push(junkLeadIds.slice(i, i + 50));
+  }
+
+  try {
+    const batchGroups = [];
+    for (let i = 0; i < idChunks.length; i += 25) {
+      batchGroups.push(idChunks.slice(i, i + 25));
+    }
+
+    for (let gIdx = 0; gIdx < batchGroups.length; gIdx++) {
+      const group = batchGroups[gIdx];
+      const pct = 62 + ((gIdx + 1) / batchGroups.length) * 25;
+      setLoading(
+        true,
+        `Проверка звонков в некачественных лидах (пакет ${gIdx + 1} из ${batchGroups.length})...`,
+        pct
+      );
+
+      const cmd = {};
+      group.forEach((ids, idx) => {
+        const qs = toBitrixQueryString({
+          filter: {
+            OWNER_TYPE_ID: 1,
+            TYPE_ID: 2,
+            OWNER_ID: ids,
+          },
+          select: ['ID', 'OWNER_ID', 'PROVIDER_ID', 'DIRECTION', 'COMPLETED'],
+        });
+        cmd[`c_${idx}`] = `crm.activity.list?${qs}`;
+      });
+
+      const batchRes = await bitrixCall('batch', { halt: 0, cmd });
+      const results = (batchRes.result && batchRes.result.result) || {};
+      const nextMap = (batchRes.result && batchRes.result.result_next) || {};
+
+      for (const [k, activities] of Object.entries(results)) {
+        if (Array.isArray(activities)) {
+          activities.forEach((act) => {
+            const lid = String(act.OWNER_ID || '');
+            if (!lid) return;
+            if (!callsMap[lid]) callsMap[lid] = { totalCalls: 0, connectedCalls: 0 };
+            callsMap[lid].totalCalls++;
+          });
+        }
+        // If any single 50-lead chunk had >50 call activities, fetch remaining pages for that chunk
+        if (nextMap[k] !== undefined) {
+          const chunkIdx = Number(k.split('_')[1]);
+          const extraActs = await bitrixFetchAll(
+            'crm.activity.list',
+            {
+              filter: { OWNER_TYPE_ID: 1, TYPE_ID: 2, OWNER_ID: group[chunkIdx] },
+              select: ['ID', 'OWNER_ID'],
+            },
+            'Догрузка звонков',
+            pct,
+            pct + 2
+          );
+          // Re-set accurate count for those IDs
+          const countByLid = {};
+          extraActs.forEach((a) => {
+            const lid = String(a.OWNER_ID || '');
+            if (lid) countByLid[lid] = (countByLid[lid] || 0) + 1;
+          });
+          Object.entries(countByLid).forEach(([lid, cnt]) => {
+            if (!callsMap[lid]) callsMap[lid] = { totalCalls: 0, connectedCalls: 0 };
+            callsMap[lid].totalCalls = Math.max(callsMap[lid].totalCalls, cnt);
+          });
+        }
+      }
+
+      activityChecked = true;
+      if (gIdx + 1 < batchGroups.length) await sleep(480);
+    }
+  } catch (err) {
+    console.warn('crm.activity.list check warning:', err);
+  }
+
+  // 2. Also try voximplant.statistic.get (if webhook has `telephony` scope) for call durations & OnlinePBX records
+  try {
+    setLoading(true, 'Проверка журнала телефонии (voximplant.statistic.get)...', 90);
+    const voxRes = await bitrixCall('voximplant.statistic.get', {
+      FILTER: { CRM_ENTITY_TYPE: 'LEAD' },
+      start: 0,
+    });
+    if (Array.isArray(voxRes.result)) {
+      telephonyChecked = true;
+      const junkSet = new Set(junkLeadIds);
+      let allVox = [...voxRes.result];
+      let nextStart = voxRes.next;
+      let pages = 1;
+      while (nextStart !== undefined && nextStart !== null && pages < 150) {
+        await sleep(450);
+        const r = await bitrixCall('voximplant.statistic.get', {
+          FILTER: { CRM_ENTITY_TYPE: 'LEAD' },
+          start: nextStart,
+        });
+        if (Array.isArray(r.result)) allVox = allVox.concat(r.result);
+        nextStart = r.next;
+        pages++;
+      }
+
+      const voxCounts = {};
+      allVox.forEach((call) => {
+        const lid = String(call.CRM_ENTITY_ID || '');
+        if (!junkSet.has(lid)) return;
+        if (!voxCounts[lid]) voxCounts[lid] = { total: 0, connected: 0 };
+        voxCounts[lid].total++;
+        if (Number(call.CALL_DURATION || 0) > 0) {
+          voxCounts[lid].connected++;
+        }
+      });
+
+      Object.entries(voxCounts).forEach(([lid, vc]) => {
+        if (!callsMap[lid]) callsMap[lid] = { totalCalls: 0, connectedCalls: 0 };
+        callsMap[lid].totalCalls = Math.max(callsMap[lid].totalCalls, vc.total);
+        callsMap[lid].connectedCalls = Math.max(callsMap[lid].connectedCalls, vc.connected);
+      });
+    }
+  } catch (_) {
+    // Webhook has only `crm` + `user` without `telephony` -> crm.activity.list already handled it!
+  }
+
+  return { callsMap, activityChecked, telephonyChecked };
+}
+
+async function loadAllTimeDataFromBitrix24() {
+  if (isLoading) return;
+  hideAlert();
+  setLoading(true, 'Загрузка пользователей и статусов лидов из Bitrix24...', 8);
+
+  try {
+    // 1. Load users
+    const users = await bitrixFetchAll('user.get', {}, 'Сотрудники', 8, 15);
+    const usersMap = {};
+    users.forEach((u) => {
+      const name = [u.NAME, u.LAST_NAME].filter(Boolean).join(' ').trim() || u.EMAIL || `ID ${u.ID}`;
+      usersMap[String(u.ID)] = { id: String(u.ID), name };
+    });
+
+    await sleep(420);
+
+    // 2. Load Lead Statuses (crm.status.list -> ENTITY_ID = 'STATUS')
+    const statusRes = await bitrixCall('crm.status.list', { filter: { ENTITY_ID: 'STATUS' } });
+    const statuses = Array.isArray(statusRes.result) ? statusRes.result : [];
+    const statusMap = {};
+
+    const detectedQual = new Set((config.qualityStatuses || ['CONVERTED']).map((s) => s.toUpperCase()));
+    const detectedJunk = new Set((config.junkStatuses || ['JUNK']).map((s) => s.toUpperCase()));
+
+    statuses.forEach((s) => {
+      const sid = String(s.STATUS_ID || '').toUpperCase();
+      const sname = String(s.NAME || '');
+      const low = sname.toLowerCase();
+      statusMap[sid] = sname;
+
+      if (low.includes('некачествен') || sid === 'JUNK') {
+        detectedJunk.add(sid);
+      } else if (low.includes('качествен') || sid === 'CONVERTED') {
+        detectedQual.add(sid);
+      }
+    });
+
+    const qualityCodes = Array.from(detectedQual);
+    const junkCodes = Array.from(detectedJunk);
+    const targetStatuses = Array.from(new Set([...qualityCodes, ...junkCodes]));
+
+    await sleep(420);
+
+    // 3. Load ALL leads in "Качественный лид" and "Некачественный лид" across ALL TIME
+    const rawLeads = await bitrixFetchAll(
+      'crm.lead.list',
+      {
+        filter: { STATUS_ID: targetStatuses },
+        select: ['ID', 'TITLE', 'STATUS_ID', 'ASSIGNED_BY_ID', 'DATE_CREATE', 'PHONE'],
+        order: { DATE_CREATE: 'DESC' },
+      },
+      'Все качественные и некачественные лиды за всё время',
+      18,
+      60
+    );
+
+    const junkLeadIds = [];
+    rawLeads.forEach((l) => {
+      const sid = String(l.STATUS_ID || '').toUpperCase();
+      if (junkCodes.includes(sid)) {
+        junkLeadIds.push(String(l.ID));
+      }
+    });
+
+    // 4. Check calls for all Junk leads across all months
+    const { callsMap, activityChecked, telephonyChecked } = await fetchCallsMapForJunkLeads(junkLeadIds);
+
+    // 5. Normalize all leads
+    const leads = rawLeads.map((l) => {
+      const id = String(l.ID || '');
+      const sid = String(l.STATUS_ID || '').toUpperCase();
+      const isRawJunk = junkCodes.includes(sid);
+      const rawType = isRawJunk ? 'junk' : 'quality';
+      const assignedId = String(l.ASSIGNED_BY_ID || '0');
+      const assignedName = (usersMap[assignedId] && usersMap[assignedId].name) || (assignedId === '0' ? 'Не назначен' : `Оператор #${assignedId}`);
+      const cInfo = callsMap[id] || { totalCalls: 0, connectedCalls: 0 };
+
+      let phone = '';
+      if (Array.isArray(l.PHONE) && l.PHONE.length && l.PHONE[0].VALUE) {
+        phone = l.PHONE[0].VALUE;
+      }
+
+      return {
+        id,
+        title: l.TITLE || `Лид #${id}`,
+        phone,
+        monthKey: extractMonthKey(l.DATE_CREATE),
+        createdTime: l.DATE_CREATE || '',
+        rawType,
+        statusId: sid,
+        statusName: statusMap[sid] || (rawType === 'quality' ? 'Качественный лид' : 'Некачественный лид'),
+        callCount: cInfo.totalCalls,
+        connectedCallCount: cInfo.connectedCalls,
+        assignedId,
+        assignedName,
+      };
+    });
+
+    state = {
+      usersMap,
+      statusMap,
+      qualityCodes,
+      junkCodes,
+      leads,
+      telephonyChecked,
+      activityChecked,
+    };
+
+    populateFilterDropdowns();
+    setModeBadge(true);
+    document.getElementById('syncSubtitle').textContent =
+      `Загружено за всё время: ${leads.length.toLocaleString('ru-RU')} лидов · Обновлено: ${new Date().toLocaleTimeString('ru-RU')}`;
+    document.getElementById('callSourceInfo').textContent = telephonyChecked
+      ? 'Источники звонков: CRM-дела + Журнал телефонии (OnlinePBX)'
+      : 'Источник звонков: CRM-дела (звонки / OnlinePBX в карточке лида)';
+
+    renderAll();
+  } catch (err) {
+    console.error(err);
+    setModeBadge(false);
+    showAlert(err.message || String(err));
+  } finally {
+    setLoading(false);
+  }
+}
+
+// ============================================================
+// CLASSIFICATION & FILTERING LOGIC
+// ============================================================
+function getEffectiveType(lead) {
+  if (lead.rawType === 'quality') return 'quality';
+  if (!config.applyNoCallRule) return 'junk';
+
+  const calls = config.onlyConnectedCalls && state.telephonyChecked
+    ? lead.connectedCallCount
+    : lead.callCount;
+
+  // Mandatory rule: if a lead in "Некачественный лид" has NO calls (0) -> count as "Качественный лид"
+  return calls === 0 ? 'quality' : 'junk';
+}
+
+function isReclassified(lead) {
+  return lead.rawType === 'junk' && getEffectiveType(lead) === 'quality';
+}
+
+function populateFilterDropdowns() {
+  // Months dropdown (sorted descending: newest first)
+  const monthSet = new Set(state.leads.map((l) => l.monthKey).filter((m) => m && m !== 'UNKNOWN'));
+  const monthsDesc = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+
+  const mSel = document.getElementById('monthFilterSelect');
+  const prevMonth = selectedMonth;
+  mSel.innerHTML = `<option value="ALL">Все месяцы за всё время (${monthsDesc.length})</option>` +
+    monthsDesc.map((m) => `<option value="${m}">${formatMonthLabel(m)}</option>`).join('');
+  if (prevMonth === 'ALL' || monthsDesc.includes(prevMonth)) {
+    mSel.value = prevMonth;
+  } else {
+    selectedMonth = 'ALL';
+    mSel.value = 'ALL';
+  }
+
+  // Operators dropdown
+  const opMap = {};
+  state.leads.forEach((l) => {
+    opMap[l.assignedId] = l.assignedName;
+  });
+  const opsSorted = Object.entries(opMap).sort((a, b) => a[1].localeCompare(b[1], 'ru'));
+  const oSel = document.getElementById('operatorFilterSelect');
+  const prevOp = selectedOperator;
+  oSel.innerHTML = `<option value="ALL">Все операторы (${opsSorted.length})</option>` +
+    opsSorted.map(([id, name]) => `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`).join('');
+  if (prevOp === 'ALL' || opMap[prevOp]) {
+    oSel.value = prevOp;
+  } else {
+    selectedOperator = 'ALL';
+    oSel.value = 'ALL';
+  }
+}
+
+function selectMonth(monthKey) {
+  selectedMonth = monthKey;
+  document.getElementById('monthFilterSelect').value = monthKey;
+  renderAll();
+}
+
+// ============================================================
+// RENDERING
+// ============================================================
+function renderAll() {
+  // Update rule button UI
+  const ruleDot = document.getElementById('noCallRuleDot');
+  const ruleLabel = document.getElementById('noCallRuleLabel');
+  if (config.applyNoCallRule) {
+    ruleDot.className = 'w-2 h-2 rounded-full bg-emerald-300';
+    ruleLabel.textContent = 'Без звонков = Качественный: ВКЛ';
+  } else {
+    ruleDot.className = 'w-2 h-2 rounded-full bg-amber-300';
+    ruleLabel.textContent = 'Без звонков = Качественный: ВЫКЛ (как в B24)';
+  }
+
+  // 1. Filter by operator first for Monthly Table (so Monthly Table shows all months for selected operator)
+  const opFilteredLeads = selectedOperator === 'ALL'
+    ? state.leads
+    : state.leads.filter((l) => l.assignedId === selectedOperator);
+
+  // Aggregate by Month (chronological ASC for chart, DESC for table)
+  const monthBuckets = {};
+  opFilteredLeads.forEach((l) => {
+    const mk = l.monthKey || 'UNKNOWN';
+    if (!monthBuckets[mk]) {
+      monthBuckets[mk] = {
+        monthKey: mk,
+        total: 0,
+        rawQual: 0,
+        rawJunk: 0,
+        reclass: 0,
+        finalQual: 0,
+        finalJunk: 0,
+      };
+    }
+    const b = monthBuckets[mk];
+    b.total++;
+    if (l.rawType === 'quality') b.rawQual++;
+    else b.rawJunk++;
+
+    const eff = getEffectiveType(l);
+    if (eff === 'quality') {
+      b.finalQual++;
+      if (l.rawType === 'junk') b.reclass++;
+    } else {
+      b.finalJunk++;
+    }
+  });
+
+  const monthsAsc = Object.values(monthBuckets).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+  const monthsDesc = [...monthsAsc].reverse();
+
+  // 2. Period-filtered leads (by selectedMonth + selectedOperator) for KPIs, Operators table, and Registry
+  const activeLeads = selectedMonth === 'ALL'
+    ? opFilteredLeads
+    : opFilteredLeads.filter((l) => l.monthKey === selectedMonth);
+
+  const total = activeLeads.length;
+  const rawQual = activeLeads.filter((l) => l.rawType === 'quality').length;
+  const rawJunk = activeLeads.filter((l) => l.rawType === 'junk').length;
+  const reclass = activeLeads.filter((l) => isReclassified(l)).length;
+  const finalQual = activeLeads.filter((l) => getEffectiveType(l) === 'quality').length;
+  const finalJunk = activeLeads.filter((l) => getEffectiveType(l) === 'junk').length;
+
+  const finalQualPct = total > 0 ? (finalQual / total) * 100 : 0;
+  const finalJunkPct = total > 0 ? (finalJunk / total) * 100 : 0;
+  const rawQualPct = total > 0 ? (rawQual / total) * 100 : 0;
+  const rawJunkPct = total > 0 ? (rawJunk / total) * 100 : 0;
+  const reclassOfJunkPct = rawJunk > 0 ? (reclass / rawJunk) * 100 : 0;
+
+  // Render Top KPI Cards
+  document.getElementById('kpiPeriodBadge').textContent = selectedMonth === 'ALL' ? 'За всё время' : formatMonthLabel(selectedMonth);
+  document.getElementById('kpiTotalLeads').textContent = total.toLocaleString('ru-RU');
+  document.getElementById('kpiMonthsSpan').textContent = `Месяцев с данными: ${monthsAsc.length}`;
+  document.getElementById('kpiRawQual').textContent = rawQual.toLocaleString('ru-RU');
+  document.getElementById('kpiRawJunk').textContent = rawJunk.toLocaleString('ru-RU');
+
+  document.getElementById('kpiFinalQualCount').textContent = finalQual.toLocaleString('ru-RU');
+  document.getElementById('kpiFinalQualPct').textContent = `${finalQualPct.toFixed(1)}%`;
+  document.getElementById('kpiFinalQualBar').style.width = `${finalQualPct}%`;
+  document.getElementById('kpiReclassifiedInline').textContent = `+${reclass.toLocaleString('ru-RU')} без звонков`;
+  document.getElementById('kpiRawQualSub').textContent = `${rawQual.toLocaleString('ru-RU')} (${rawQualPct.toFixed(1)}%)`;
+
+  document.getElementById('kpiFinalJunkCount').textContent = finalJunk.toLocaleString('ru-RU');
+  document.getElementById('kpiFinalJunkPct').textContent = `${finalJunkPct.toFixed(1)}%`;
+  document.getElementById('kpiFinalJunkBar').style.width = `${finalJunkPct}%`;
+  document.getElementById('kpiJunkWithCallsSub').textContent = `${finalJunk.toLocaleString('ru-RU')} со звонками`;
+  document.getElementById('kpiRawJunkSub').textContent = `${rawJunk.toLocaleString('ru-RU')} (${rawJunkPct.toFixed(1)}%)`;
+
+  document.getElementById('kpiReclassCount').textContent = reclass.toLocaleString('ru-RU');
+  document.getElementById('kpiReclassShareOfJunk').textContent = `${reclassOfJunkPct.toFixed(1)}%`;
+  document.getElementById('kpiReclassRatioText').textContent = `${reclass.toLocaleString('ru-RU')} из ${rawJunk.toLocaleString('ru-RU')}`;
+
+  // Show/hide reset month button
+  const resetBtn = document.getElementById('btnResetMonthSelection');
+  if (selectedMonth !== 'ALL') resetBtn.classList.remove('hidden');
+  else resetBtn.classList.add('hidden');
+
+  renderMonthlyTable(monthsDesc);
+  renderCharts(monthsAsc, rawQual, reclass, finalJunk);
+  renderOperatorsTable(activeLeads);
+  renderRegistryTable(activeLeads);
+}
+
+function renderMonthlyTable(monthsDesc) {
+  const tbody = document.getElementById('monthlyTableBody');
+  const tfoot = document.getElementById('monthlyTableFoot');
+
+  if (!monthsDesc.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="px-4 py-8 text-center text-slate-400">Нет данных за выбранный фильтр</td></tr>';
+    tfoot.innerHTML = '';
+    return;
+  }
+
+  let gTotal = 0, gRawQual = 0, gRawJunk = 0, gReclass = 0, gFinalQual = 0, gFinalJunk = 0;
+
+  tbody.innerHTML = monthsDesc.map((m) => {
+    gTotal += m.total;
+    gRawQual += m.rawQual;
+    gRawJunk += m.rawJunk;
+    gReclass += m.reclass;
+    gFinalQual += m.finalQual;
+    gFinalJunk += m.finalJunk;
+
+    const qPct = m.total > 0 ? (m.finalQual / m.total) * 100 : 0;
+    const jPct = m.total > 0 ? (m.finalJunk / m.total) * 100 : 0;
+    const isSelected = selectedMonth === m.monthKey;
+
+    return `
+      <tr onclick="selectMonth('${m.monthKey}')"
+          class="cursor-pointer transition ${isSelected ? 'bg-blue-50 ring-1 ring-inset ring-blue-300' : 'hover:bg-slate-50'}">
+        <td class="px-4 py-3 font-bold text-slate-900">
+          ${escapeHtml(formatMonthLabel(m.monthKey))}
+          ${isSelected ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px]">выбран</span>' : ''}
+        </td>
+        <td class="px-3 py-3 text-center font-bold text-slate-800">${m.total.toLocaleString('ru-RU')}</td>
+        <td class="px-3 py-3 text-center text-slate-600">${m.rawQual.toLocaleString('ru-RU')}</td>
+        <td class="px-3 py-3 text-center text-slate-600">${m.rawJunk.toLocaleString('ru-RU')}</td>
+        <td class="px-3 py-3 text-center bg-indigo-50/40">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full font-bold text-[11px] ${m.reclass > 0 ? 'bg-indigo-100 text-indigo-800' : 'text-slate-400'}">
+            +${m.reclass.toLocaleString('ru-RU')}
+          </span>
+        </td>
+        <td class="px-3 py-3 text-center font-extrabold text-emerald-700 bg-emerald-50/30">${m.finalQual.toLocaleString('ru-RU')}</td>
+        <td class="px-3 py-3 text-center font-bold text-emerald-700 bg-emerald-50/30">${qPct.toFixed(1)}%</td>
+        <td class="px-3 py-3 text-center font-extrabold text-rose-700 bg-rose-50/30">${m.finalJunk.toLocaleString('ru-RU')}</td>
+        <td class="px-3 py-3 text-center font-bold text-rose-700 bg-rose-50/30">${jPct.toFixed(1)}%</td>
+      </tr>
+    `;
+  }).join('');
+
+  const gQPct = gTotal > 0 ? (gFinalQual / gTotal) * 100 : 0;
+  const gJPct = gTotal > 0 ? (gFinalJunk / gTotal) * 100 : 0;
+
+  tfoot.innerHTML = `
+    <tr>
+      <td class="px-4 py-3">ИТОГО ЗА ВСЁ ВРЕМЯ</td>
+      <td class="px-3 py-3 text-center">${gTotal.toLocaleString('ru-RU')}</td>
+      <td class="px-3 py-3 text-center text-slate-700">${gRawQual.toLocaleString('ru-RU')}</td>
+      <td class="px-3 py-3 text-center text-slate-700">${gRawJunk.toLocaleString('ru-RU')}</td>
+      <td class="px-3 py-3 text-center text-indigo-800 bg-indigo-100/60">+${gReclass.toLocaleString('ru-RU')}</td>
+      <td class="px-3 py-3 text-center text-emerald-800 bg-emerald-100/60">${gFinalQual.toLocaleString('ru-RU')}</td>
+      <td class="px-3 py-3 text-center text-emerald-800 bg-emerald-100/60">${gQPct.toFixed(1)}%</td>
+      <td class="px-3 py-3 text-center text-rose-800 bg-rose-100/60">${gFinalJunk.toLocaleString('ru-RU')}</td>
+      <td class="px-3 py-3 text-center text-rose-800 bg-rose-100/60">${gJPct.toFixed(1)}%</td>
+    </tr>
+  `;
+}
+
+function renderCharts(monthsAsc, rawQual, reclass, finalJunk) {
+  Object.values(charts).forEach((c) => { if (c && c.destroy) c.destroy(); });
+
+  charts.trend = new Chart(document.getElementById('chartMonthlyTrend'), {
+    type: 'bar',
+    data: {
+      labels: monthsAsc.map((m) => formatMonthLabel(m.monthKey)),
+      datasets: [
+        {
+          label: 'Качественные (исходно B24)',
+          data: monthsAsc.map((m) => m.rawQual),
+          backgroundColor: '#10b981',
+          stack: 's',
+          borderRadius: 3,
+        },
+        {
+          label: 'Без звонков → в Качественные',
+          data: monthsAsc.map((m) => m.reclass),
+          backgroundColor: '#6366f1',
+          stack: 's',
+          borderRadius: 3,
+        },
+        {
+          label: 'Некачественные (со звонками)',
+          data: monthsAsc.map((m) => m.finalJunk),
+          backgroundColor: '#f43f5e',
+          stack: 's',
+          borderRadius: 3,
+        },
+        {
+          label: 'Итоговый % качественных',
+          type: 'line',
+          yAxisID: 'y1',
+          data: monthsAsc.map((m) => (m.total > 0 ? Number(((m.finalQual / m.total) * 100).toFixed(1)) : 0)),
+          borderColor: '#0f172a',
+          backgroundColor: '#0f172a',
+          tension: 0.3,
+          pointRadius: 3,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { stacked: true, grid: { display: false } },
+        y: { stacked: true, beginAtZero: true },
+        y1: { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { callback: (v) => v + '%' } },
+      },
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+    },
+  });
+
+  charts.donut = new Chart(document.getElementById('chartStructureDonut'), {
+    type: 'doughnut',
+    data: {
+      labels: [
+        'Качественные (исходно)',
+        'Без звонков → в Качественные',
+        'Некачественные (со звонками)',
+      ],
+      datasets: [{
+        data: [rawQual, reclass, finalJunk],
+        backgroundColor: ['#10b981', '#6366f1', '#f43f5e'],
+        borderWidth: 2,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+    },
+  });
+}
+
+function renderOperatorsTable(activeLeads) {
+  document.getElementById('opsPeriodLabel').textContent = selectedMonth === 'ALL' ? 'за всё время' : formatMonthLabel(selectedMonth);
+
+  const opMap = {};
+  activeLeads.forEach((l) => {
+    if (!opMap[l.assignedId]) {
+      opMap[l.assignedId] = {
+        id: l.assignedId,
+        name: l.assignedName,
+        total: 0,
+        rawQual: 0,
+        rawJunk: 0,
+        reclass: 0,
+        finalQual: 0,
+        finalJunk: 0,
+      };
+    }
+    const o = opMap[l.assignedId];
+    o.total++;
+    if (l.rawType === 'quality') o.rawQual++;
+    else o.rawJunk++;
+
+    const eff = getEffectiveType(l);
+    if (eff === 'quality') {
+      o.finalQual++;
+      if (l.rawType === 'junk') o.reclass++;
+    } else {
+      o.finalJunk++;
+    }
+  });
+
+  const ops = Object.values(opMap).sort((a, b) => b.total - a.total);
+  const tbody = document.getElementById('operatorsTableBody');
+
+  if (!ops.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">Нет данных по операторам</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = ops.map((o) => {
+    const qPct = o.total > 0 ? ((o.finalQual / o.total) * 100).toFixed(1) : '0.0';
+    const jPct = o.total > 0 ? ((o.finalJunk / o.total) * 100).toFixed(1) : '0.0';
+    return `
+      <tr class="hover:bg-slate-50">
+        <td class="px-4 py-2.5 font-semibold text-slate-900">${escapeHtml(o.name)}</td>
+        <td class="px-3 py-2.5 text-center font-bold text-slate-800">${o.total.toLocaleString('ru-RU')}</td>
+        <td class="px-3 py-2.5 text-center text-slate-600">${o.rawQual.toLocaleString('ru-RU')}</td>
+        <td class="px-3 py-2.5 text-center text-slate-600">${o.rawJunk.toLocaleString('ru-RU')}</td>
+        <td class="px-3 py-2.5 text-center font-bold text-indigo-700">+${o.reclass.toLocaleString('ru-RU')}</td>
+        <td class="px-3 py-2.5 text-center font-bold text-emerald-700">${o.finalQual.toLocaleString('ru-RU')} (${qPct}%)</td>
+        <td class="px-3 py-2.5 text-center font-bold text-rose-700">${o.finalJunk.toLocaleString('ru-RU')} (${jPct}%)</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function setRegistryFilter(filterKey) {
+  registryFilter = filterKey;
+  document.querySelectorAll('.reg-filter-btn').forEach((b) => {
+    const active = b.dataset.filter === filterKey;
+    b.className = active
+      ? 'reg-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white'
+      : 'reg-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200';
+  });
+  const opFiltered = selectedOperator === 'ALL' ? state.leads : state.leads.filter((l) => l.assignedId === selectedOperator);
+  const activeLeads = selectedMonth === 'ALL' ? opFiltered : opFiltered.filter((l) => l.monthKey === selectedMonth);
+  renderRegistryTable(activeLeads);
+  if (filterKey === 'reclassified') {
+    document.getElementById('registrySection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function renderRegistryTable(activeLeads) {
+  const q = (document.getElementById('searchLeadInput').value || '').toLowerCase().trim();
+  let list = [...activeLeads];
+
+  if (registryFilter === 'reclassified') {
+    list = list.filter((l) => isReclassified(l));
+  } else if (registryFilter === 'final_qual') {
+    list = list.filter((l) => getEffectiveType(l) === 'quality');
+  } else if (registryFilter === 'final_junk') {
+    list = list.filter((l) => getEffectiveType(l) === 'junk');
+  }
+
+  if (q) {
+    list = list.filter((l) =>
+      String(l.id).includes(q) ||
+      String(l.title || '').toLowerCase().includes(q) ||
+      String(l.phone || '').toLowerCase().includes(q)
+    );
+  }
+
+  const slice = list.slice(0, 200);
+  const tbody = document.getElementById('registryTableBody');
+
+  if (!slice.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">Карточек по выбранному фильтру нет</td></tr>';
+    return;
+  }
+
+  const origin = (config.portalOrigin || 'https://bitrix.mcbro.uz').replace(/\/+$/, '');
+
+  tbody.innerHTML = slice.map((l) => {
+    const eff = getEffectiveType(l);
+    const reclass = isReclassified(l);
+    const dtStr = l.createdTime ? new Date(l.createdTime).toLocaleString('ru-RU', {
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    }) : '—';
+
+    const rawBadge = l.rawType === 'quality'
+      ? `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold">${escapeHtml(l.statusName)}</span>`
+      : `<span class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 font-semibold">${escapeHtml(l.statusName)}</span>`;
+
+    const callBadge = l.rawType === 'quality'
+      ? '<span class="text-slate-400">—</span>'
+      : l.callCount === 0
+        ? '<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold">0 звонков</span>'
+        : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 font-semibold">${l.callCount} звон.</span>`;
+
+    const finalBadge = reclass
+      ? '<span class="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white font-bold text-[11px]">Качественный (без звонков)</span>'
+      : eff === 'quality'
+        ? '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">Качественный</span>'
+        : '<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[11px]">Некачественный</span>';
+
+    return `
+      <tr class="${reclass ? 'bg-indigo-50/35 hover:bg-indigo-50/70' : 'hover:bg-slate-50'}">
+        <td class="px-4 py-2.5">
+          <div class="font-semibold text-slate-900">${escapeHtml(l.title)}</div>
+          <div class="text-[10px] text-slate-400">ID #${escapeHtml(l.id)} ${l.phone ? '· ' + escapeHtml(l.phone) : ''}</div>
+        </td>
+        <td class="px-3 py-2.5">
+          <div class="font-semibold text-slate-700">${escapeHtml(formatMonthLabel(l.monthKey))}</div>
+          <div class="text-[10px] text-slate-400 font-mono">${dtStr}</div>
+        </td>
+        <td class="px-3 py-2.5">${rawBadge}</td>
+        <td class="px-3 py-2.5 text-center">${callBadge}</td>
+        <td class="px-3 py-2.5">${finalBadge}</td>
+        <td class="px-3 py-2.5 text-slate-700">${escapeHtml(l.assignedName)}</td>
+        <td class="px-4 py-2.5 text-right">
+          <a href="${origin}/crm/lead/details/${encodeURIComponent(l.id)}/" target="_blank" rel="noopener"
+             class="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-blue-600 text-white text-[11px] font-semibold transition">
+            Открыть ↗
+          </a>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// ============================================================
+// CSV EXPORT (MONTHLY SUMMARY + ALL CARDS)
+// ============================================================
+function exportCsv() {
+  const opFiltered = selectedOperator === 'ALL' ? state.leads : state.leads.filter((l) => l.assignedId === selectedOperator);
+  const activeLeads = selectedMonth === 'ALL' ? opFiltered : opFiltered.filter((l) => l.monthKey === selectedMonth);
+
+  const headers = [
+    'ID лида', 'Название', 'Телефон', 'Месяц', 'Дата создания',
+    'Колонка в Bitrix24', 'Кол-во звонков', 'Итоговый статус по правилу', 'Ответственный'
+  ];
+
+  const rows = activeLeads.map((l) => [
+    l.id,
+    l.title,
+    l.phone,
+    formatMonthLabel(l.monthKey),
+    l.createdTime,
+    l.statusName,
+    l.rawType === 'junk' ? l.callCount : '',
+    isReclassified(l)
+      ? 'Качественный (из Некачественных без звонков)'
+      : getEffectiveType(l) === 'quality'
+        ? 'Качественный'
+        : 'Некачественный',
+    l.assignedName,
+  ]);
+
+  const csv = [headers, ...rows]
+    .map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';'))
+    .join('\r\n');
+
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `bitrix24_quality_leads_${selectedMonth}.csv`;
+  a.click();
+}
+
+// ============================================================
+// BOOTSTRAP & EVENT WIRING
+// ============================================================
+async function bootstrap() {
+  if (window.location.protocol.startsWith('http')) {
+    try {
+      const controller = new AbortController();
+      const tId = setTimeout(() => controller.abort(), 2000);
+      const headers = {};
+      const pwd = sessionStorage.getItem(PWD_KEY) || '';
+      if (pwd) headers['X-Dashboard-Password'] = pwd;
+
+      const resp = await fetch('/api/health', { headers, signal: controller.signal });
+      clearTimeout(tId);
+      if (resp.ok) {
+        const info = await resp.json();
+        if (info && info.ok) {
+          hasServerProxy = true;
+          if (info.configured && !localStorage.getItem(CFG_KEY)) {
+            config.apiBase = '/api/bitrix/';
+          }
+          if (info.authRequired && !info.authenticated) {
+            openModal('authModal');
+            return;
+          }
+        }
+      }
+    } catch (_) {
+      hasServerProxy = false;
+      if (!localStorage.getItem(CFG_KEY)) {
+        config.apiBase = DEFAULT_WEBHOOK;
+      }
+    }
+  }
+
+  await loadAllTimeDataFromBitrix24();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('btnRefresh').addEventListener('click', loadAllTimeDataFromBitrix24);
+
+  document.getElementById('btnToggleNoCallRule').addEventListener('click', () => {
+    config.applyNoCallRule = !config.applyNoCallRule;
+    saveConfig();
+    renderAll();
+  });
+
+  document.getElementById('monthFilterSelect').addEventListener('change', (e) => {
+    selectedMonth = e.target.value;
+    renderAll();
+  });
+
+  document.getElementById('operatorFilterSelect').addEventListener('change', (e) => {
+    selectedOperator = e.target.value;
+    renderAll();
+  });
+
+  document.querySelectorAll('.reg-filter-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setRegistryFilter(btn.dataset.filter));
+  });
+
+  document.getElementById('searchLeadInput').addEventListener('input', () => {
+    const opFiltered = selectedOperator === 'ALL' ? state.leads : state.leads.filter((l) => l.assignedId === selectedOperator);
+    const activeLeads = selectedMonth === 'ALL' ? opFiltered : opFiltered.filter((l) => l.monthKey === selectedMonth);
+    renderRegistryTable(activeLeads);
+  });
+
+  document.getElementById('btnExportCsv').addEventListener('click', exportCsv);
+
+  // Settings Modal
+  document.getElementById('btnSettings').addEventListener('click', () => {
+    document.getElementById('cfgApiBase').value = config.apiBase || '';
+    document.getElementById('cfgQualityStatuses').value = (config.qualityStatuses || ['CONVERTED']).join(', ');
+    document.getElementById('cfgJunkStatuses').value = (config.junkStatuses || ['JUNK']).join(', ');
+    document.getElementById('cfgOnlyConnectedCalls').checked = Boolean(config.onlyConnectedCalls);
+
+    const box = document.getElementById('detectedStatusesBox');
+    const list = document.getElementById('detectedStatusesList');
+    const entries = Object.entries(state.statusMap || {});
+    if (entries.length) {
+      box.classList.remove('hidden');
+      list.innerHTML = entries.map(([code, name]) => `
+        <span class="px-2 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-mono">
+          ${escapeHtml(name)} (${escapeHtml(code)})
+        </span>
+      `).join('');
+    } else {
+      box.classList.add('hidden');
+    }
+    openModal('settingsModal');
+  });
+
+  document.getElementById('btnSaveAndReload').addEventListener('click', async () => {
+    config.apiBase = document.getElementById('cfgApiBase').value.trim() || DEFAULT_WEBHOOK;
+    config.qualityStatuses = document.getElementById('cfgQualityStatuses').value
+      .split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+    if (!config.qualityStatuses.length) config.qualityStatuses = ['CONVERTED'];
+    config.junkStatuses = document.getElementById('cfgJunkStatuses').value
+      .split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+    if (!config.junkStatuses.length) config.junkStatuses = ['JUNK'];
+    config.onlyConnectedCalls = document.getElementById('cfgOnlyConnectedCalls').checked;
+
+    saveConfig();
+    closeModal('settingsModal');
+    await loadAllTimeDataFromBitrix24();
+  });
+
+  // Auth form
+  document.getElementById('authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pwd = document.getElementById('authPasswordInput').value.trim();
+    const errEl = document.getElementById('authError');
+    errEl.classList.add('hidden');
+    sessionStorage.setItem(PWD_KEY, pwd);
+    try {
+      const resp = await fetch('/api/health', { headers: { 'X-Dashboard-Password': pwd } });
+      const info = await resp.json();
+      if (info.authenticated) {
+        closeModal('authModal');
+        await loadAllTimeDataFromBitrix24();
+      } else {
+        errEl.textContent = 'Неверный пароль.';
+        errEl.classList.remove('hidden');
+      }
+    } catch {
+      errEl.textContent = 'Ошибка соединения с сервером.';
+      errEl.classList.remove('hidden');
+    }
+  });
+
+  bootstrap();
+});
+</script>
+</body>
+</html>
