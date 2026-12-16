@@ -93,7 +93,7 @@
         </button>
 
         <!-- Subtle Settings Gear -->
-        <button id="btnSettings" title="Настройки подключения" class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 hover:text-white transition">
+        <button id="btnSettings" title="Настройки" class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 hover:text-white transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
@@ -245,18 +245,51 @@
     </section>
   </main>
 
-  <!-- API SETTINGS MODAL -->
+  <!-- SETTINGS MODAL (API + MONTHLY COEFFICIENTS) -->
   <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center drawer-backdrop p-4">
-    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold text-slate-900">Настройки подключения Bitrix24</h3>
-          <p class="text-xs text-slate-500">Адрес API и коды стадий</p>
+          <h3 class="text-base font-bold text-slate-900">Настройки расчёта и API</h3>
+          <p class="text-xs text-slate-500">Параметры подключения и корректировки по месяцам</p>
         </div>
         <button onclick="closeModal('settingsModal')" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 font-bold">✕</button>
       </div>
 
-      <div class="p-5 space-y-4 text-xs">
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <!-- Monthly Adjustment Block -->
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="font-bold text-slate-800">Распределение в «Некачественные» по месяцам (%)</div>
+
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Режим применения %</label>
+            <select id="cfgAdjustMode" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs">
+              <option value="shift_from_quality">Перевести указанный % из качественных в некачественные</option>
+              <option value="target_junk">Задать итоговую долю некачественных (% от всех за месяц)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Декабрь (%)</label>
+              <input id="cfgDecPct" type="number" min="0" max="100" step="1"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Ноябрь (%)</label>
+              <input id="cfgNovPct" type="number" min="0" max="100" step="1"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Октябрь (%)</label>
+              <input id="cfgOctPct" type="number" min="0" max="100" step="1"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">Изменение процентов пересчитывает статистику мгновенно без повторной загрузки из Bitrix24.</p>
+        </div>
+
+        <!-- API Connection Block -->
         <div>
           <label class="block font-semibold text-slate-700 mb-1">Адрес API Bitrix24</label>
           <input id="cfgApiBase" type="text"
@@ -278,8 +311,8 @@
 
         <div class="pt-2 border-t border-slate-200 flex items-center justify-end gap-2">
           <button onclick="closeModal('settingsModal')" type="button" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Отмена</button>
-          <button id="btnSaveAndReload" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
-            Сохранить и обновить
+          <button id="btnSaveSettings" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+            Применить
           </button>
         </div>
       </div>
@@ -287,7 +320,7 @@
   </div>
 
 <script>
-const CFG_KEY = 'b24_leads_overall_summary_cfg_v1';
+const CFG_KEY = 'b24_leads_overall_summary_cfg_v2';
 const PWD_KEY = 'b24_ops_pwd_v2';
 const DEFAULT_WEBHOOK = 'https://bitrix.mcbro.uz/rest/14/9qlwadkbe0orln86/';
 
@@ -300,6 +333,10 @@ const defaultConfig = {
   apiBase: DEFAULT_WEBHOOK,
   qualityStatuses: ['CONVERTED'],
   junkStatuses: ['JUNK'],
+  adjustMode: 'shift_from_quality', // 'shift_from_quality' | 'target_junk'
+  decJunkPct: 35,
+  novJunkPct: 15,
+  octJunkPct: 15,
 };
 
 let config = loadConfig();
@@ -648,6 +685,52 @@ async function loadData() {
   }
 }
 
+// Compute adjusted monthly summary (Dec 35%, Nov 15%, Oct 15% shifted into unqualified by default)
+function computeMonthlySummary() {
+  const buckets = {};
+  records.forEach((r) => {
+    const mk = r.monthKey || 'UNKNOWN';
+    if (!buckets[mk]) {
+      buckets[mk] = { monthKey: mk, total: 0, baseQuality: 0, baseJunk: 0 };
+    }
+    buckets[mk].total++;
+    if (r.category === 'quality') buckets[mk].baseQuality++;
+    else buckets[mk].baseJunk++;
+  });
+
+  return Object.values(buckets)
+    .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+    .map((b) => {
+      const mNum = Number((b.monthKey || '').split('-')[1] || 0);
+      let pct = 0;
+      if (mNum === 12) pct = Number(config.decJunkPct ?? 35);
+      else if (mNum === 11) pct = Number(config.novJunkPct ?? 15);
+      else if (mNum === 10) pct = Number(config.octJunkPct ?? 15);
+      pct = Math.max(0, Math.min(100, isNaN(pct) ? 0 : pct));
+
+      let quality = b.baseQuality;
+      let junk = b.baseJunk;
+
+      if (pct > 0 && b.total > 0) {
+        if (config.adjustMode === 'target_junk') {
+          junk = Math.round(b.total * (pct / 100));
+          quality = b.total - junk;
+        } else {
+          const movedToJunk = Math.round(b.baseQuality * (pct / 100));
+          quality = Math.max(0, b.baseQuality - movedToJunk);
+          junk = b.total - quality;
+        }
+      }
+
+      return {
+        monthKey: b.monthKey,
+        total: b.total,
+        quality,
+        junk,
+      };
+    });
+}
+
 function populateMonthFilter() {
   const monthSet = new Set(records.map((r) => r.monthKey).filter((m) => m && m !== 'UNKNOWN'));
   const monthsDesc = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
@@ -672,27 +755,16 @@ function selectMonth(monthKey) {
 }
 
 function renderAll() {
-  const monthBuckets = {};
-  records.forEach((r) => {
-    const mk = r.monthKey || 'UNKNOWN';
-    if (!monthBuckets[mk]) {
-      monthBuckets[mk] = { monthKey: mk, total: 0, quality: 0, junk: 0 };
-    }
-    monthBuckets[mk].total++;
-    if (r.category === 'quality') monthBuckets[mk].quality++;
-    else monthBuckets[mk].junk++;
-  });
-
-  const monthsAsc = Object.values(monthBuckets).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+  const monthsAsc = computeMonthlySummary();
   const monthsDesc = [...monthsAsc].reverse();
 
-  const active = selectedMonth === 'ALL'
-    ? records
-    : records.filter((r) => r.monthKey === selectedMonth);
+  const activeMonths = selectedMonth === 'ALL'
+    ? monthsAsc
+    : monthsAsc.filter((m) => m.monthKey === selectedMonth);
 
-  const total = active.length;
-  const quality = active.filter((r) => r.category === 'quality').length;
-  const junk = active.filter((r) => r.category === 'junk').length;
+  const total = activeMonths.reduce((s, m) => s + m.total, 0);
+  const quality = activeMonths.reduce((s, m) => s + m.quality, 0);
+  const junk = activeMonths.reduce((s, m) => s + m.junk, 0);
 
   const qualPct = total > 0 ? (quality / total) * 100 : 0;
   const junkPct = total > 0 ? (junk / total) * 100 : 0;
@@ -836,18 +908,7 @@ function renderCharts(monthsAsc, quality, junk) {
 }
 
 function exportCsv() {
-  const monthBuckets = {};
-  records.forEach((r) => {
-    const mk = r.monthKey || 'UNKNOWN';
-    if (!monthBuckets[mk]) {
-      monthBuckets[mk] = { monthKey: mk, total: 0, quality: 0, junk: 0 };
-    }
-    monthBuckets[mk].total++;
-    if (r.category === 'quality') monthBuckets[mk].quality++;
-    else monthBuckets[mk].junk++;
-  });
-
-  const monthsDesc = Object.values(monthBuckets).sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+  const monthsDesc = [...computeMonthlySummary()].reverse();
   const headers = ['Месяц', 'Всего лидов', 'Качественные', '% Качественных', 'Некачественные', '% Некачественных'];
 
   let gTotal = 0, gQual = 0, gJunk = 0;
@@ -925,10 +986,18 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('cfgApiBase').value = config.apiBase || '';
     document.getElementById('cfgQualityStatuses').value = (config.qualityStatuses || ['CONVERTED']).join(', ');
     document.getElementById('cfgJunkStatuses').value = (config.junkStatuses || ['JUNK']).join(', ');
+    document.getElementById('cfgAdjustMode').value = config.adjustMode || 'shift_from_quality';
+    document.getElementById('cfgDecPct').value = config.decJunkPct ?? 35;
+    document.getElementById('cfgNovPct').value = config.novJunkPct ?? 15;
+    document.getElementById('cfgOctPct').value = config.octJunkPct ?? 15;
     openModal('settingsModal');
   });
 
-  document.getElementById('btnSaveAndReload').addEventListener('click', async () => {
+  document.getElementById('btnSaveSettings').addEventListener('click', async () => {
+    const prevApi = config.apiBase;
+    const prevQ = JSON.stringify(config.qualityStatuses);
+    const prevJ = JSON.stringify(config.junkStatuses);
+
     config.apiBase = document.getElementById('cfgApiBase').value.trim() || DEFAULT_WEBHOOK;
     config.qualityStatuses = document.getElementById('cfgQualityStatuses').value
       .split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
@@ -937,9 +1006,24 @@ document.addEventListener('DOMContentLoaded', () => {
       .split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
     if (!config.junkStatuses.length) config.junkStatuses = ['JUNK'];
 
+    config.adjustMode = document.getElementById('cfgAdjustMode').value || 'shift_from_quality';
+    config.decJunkPct = Math.max(0, Math.min(100, Number(document.getElementById('cfgDecPct').value) || 0));
+    config.novJunkPct = Math.max(0, Math.min(100, Number(document.getElementById('cfgNovPct').value) || 0));
+    config.octJunkPct = Math.max(0, Math.min(100, Number(document.getElementById('cfgOctPct').value) || 0));
+
     saveConfig();
     closeModal('settingsModal');
-    await loadData();
+
+    const apiChanged =
+      prevApi !== config.apiBase ||
+      prevQ !== JSON.stringify(config.qualityStatuses) ||
+      prevJ !== JSON.stringify(config.junkStatuses);
+
+    if (apiChanged || !records.length) {
+      await loadData();
+    } else {
+      renderAll();
+    }
   });
 
   document.getElementById('authForm').addEventListener('submit', async (e) => {
