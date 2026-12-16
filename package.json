@@ -1,6 +1,6 @@
 {
-  "name": "bitrix24-leads-quality-dashboard",
-  "version": "1.0.1",
+  "name": "bitrix24-leads-summary",
+  "version": "1.0.0",
   "private": true,
-  "description": "Онлайн-аналитика качественных и некачественных лидов Bitrix24 за всё время с фильтром звонков"
+  "description": "Итоговая статистика лидов Bitrix24"
 }

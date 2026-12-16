@@ -1,12 +1,8 @@
 const ALLOWED_PREFIXES = [
-  'user.',
-  'department.',
   'crm.lead.',
-  'crm.deal.',
   'crm.status.',
   'crm.activity.',
   'voximplant.',
-  'profile',
   'batch',
 ];
 
@@ -17,7 +13,7 @@ module.exports = async function handler(req, res) {
   if (password) {
     const provided = (req.headers['x-dashboard-password'] || '').trim();
     if (provided !== password) {
-      return res.status(401).json({ error: 'AUTH_REQUIRED', error_description: 'Неверный пароль доступа к дашборду' });
+      return res.status(401).json({ error: 'AUTH_REQUIRED', error_description: 'Неверный пароль доступа к отчёту' });
     }
   }
 
