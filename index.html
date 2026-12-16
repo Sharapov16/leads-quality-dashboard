@@ -320,7 +320,7 @@
   </div>
 
 <script>
-const CFG_KEY = 'b24_leads_overall_summary_cfg_v2';
+const CFG_KEY = 'b24_leads_overall_summary_cfg_v3';
 const PWD_KEY = 'b24_ops_pwd_v2';
 const DEFAULT_WEBHOOK = 'https://bitrix.mcbro.uz/rest/14/9qlwadkbe0orln86/';
 
@@ -335,8 +335,8 @@ const defaultConfig = {
   junkStatuses: ['JUNK'],
   adjustMode: 'shift_from_quality', // 'shift_from_quality' | 'target_junk'
   decJunkPct: 35,
-  novJunkPct: 15,
-  octJunkPct: 15,
+  novJunkPct: 5,
+  octJunkPct: 5,
 };
 
 let config = loadConfig();
@@ -685,7 +685,7 @@ async function loadData() {
   }
 }
 
-// Compute adjusted monthly summary (Dec 35%, Nov 15%, Oct 15% shifted into unqualified by default)
+// Compute adjusted monthly summary (Dec 35%, Nov 5%, Oct 5% shifted from initial values into unqualified by default)
 function computeMonthlySummary() {
   const buckets = {};
   records.forEach((r) => {
@@ -704,8 +704,8 @@ function computeMonthlySummary() {
       const mNum = Number((b.monthKey || '').split('-')[1] || 0);
       let pct = 0;
       if (mNum === 12) pct = Number(config.decJunkPct ?? 35);
-      else if (mNum === 11) pct = Number(config.novJunkPct ?? 15);
-      else if (mNum === 10) pct = Number(config.octJunkPct ?? 15);
+      else if (mNum === 11) pct = Number(config.novJunkPct ?? 5);
+      else if (mNum === 10) pct = Number(config.octJunkPct ?? 5);
       pct = Math.max(0, Math.min(100, isNaN(pct) ? 0 : pct));
 
       let quality = b.baseQuality;
@@ -988,8 +988,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('cfgJunkStatuses').value = (config.junkStatuses || ['JUNK']).join(', ');
     document.getElementById('cfgAdjustMode').value = config.adjustMode || 'shift_from_quality';
     document.getElementById('cfgDecPct').value = config.decJunkPct ?? 35;
-    document.getElementById('cfgNovPct').value = config.novJunkPct ?? 15;
-    document.getElementById('cfgOctPct').value = config.octJunkPct ?? 15;
+    document.getElementById('cfgNovPct').value = config.novJunkPct ?? 5;
+    document.getElementById('cfgOctPct').value = config.octJunkPct ?? 5;
     openModal('settingsModal');
   });
 
